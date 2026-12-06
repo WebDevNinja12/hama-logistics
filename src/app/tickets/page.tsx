@@ -42,7 +42,7 @@ export default function PublicTicketsPage() {
 
   return (
     <>
-      <PageBanner title="Transport tickets" subtitle="Bus, train and intercity seats" breadcrumbs={[{ label: "Services", href: "/services" }, { label: "Tickets" }]} />
+      <PageBanner title="Transport tickets" subtitle="Bus, train and intercity seats" crumbs={[{ label: "Services", href: "/services" }, { label: "Tickets" }]} />
       <div className="container-app py-10">
         <div className="mb-6">
           <label className="label">Filter by route</label>

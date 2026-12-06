@@ -92,7 +92,7 @@ export default function PublicFlightsPage() {
 
   return (
     <>
-      <PageBanner title="Flights" subtitle="Search domestic routes and pay by bank transfer" breadcrumbs={[{ label: "Services", href: "/services" }, { label: "Flights" }]} />
+      <PageBanner title="Flights" subtitle="Search domestic routes and pay by bank transfer" crumbs={[{ label: "Services", href: "/services" }, { label: "Flights" }]} />
       <div className="container-app py-10">
         <form onSubmit={search} className="card grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-6">
           <div><label className="label">From</label><input className="input" value={origin} onChange={(e) => setOrigin(e.target.value.toUpperCase())} required /></div>

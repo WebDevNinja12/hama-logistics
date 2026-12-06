@@ -33,7 +33,7 @@ export default function PublicRidesPage() {
 
   return (
     <>
-      <PageBanner title="E-bike rides" subtitle="Unlock nearby bikes · pay from wallet when you end" breadcrumbs={[{ label: "Services", href: "/services" }, { label: "E-bike rides" }]} />
+      <PageBanner title="E-bike rides" subtitle="Unlock nearby bikes · pay from wallet when you end" crumbs={[{ label: "Services", href: "/services" }, { label: "E-bike rides" }]} />
       <div className="container-app py-10">
         <div className="card mb-8 flex flex-wrap items-end gap-3 p-4">
           <div className="min-w-[200px] flex-1"><label className="label">Bike code</label><input className="input" value={code} onChange={(e) => setCode(e.target.value)} placeholder="e.g. HB-VI12" /></div>
