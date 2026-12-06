@@ -1,13 +1,32 @@
 import { NextResponse } from "next/server";
+import { headers } from "next/headers";
 import { getSession } from "./auth";
 import { Role } from "@prisma/client";
 
 /**
  * Helper for admin API routes.
- * Returns the session if the user is ADMIN or SUPER_ADMIN,
- * otherwise returns a NextResponse error.
+ * Accepts either:
+ * 1. Valid ADMIN / SUPER_ADMIN session cookie, or
+ * 2. Matching x-admin-service-key header (for central admin portal)
  */
 export async function requireAdmin() {
+  // 1. Service key from central admin portal
+  const headerStore = await headers();
+  const serviceKey = headerStore.get("x-admin-service-key");
+  const expectedKey = process.env.ADMIN_SERVICE_KEY;
+
+  if (serviceKey && expectedKey && serviceKey === expectedKey) {
+    return {
+      error: null,
+      session: {
+        sub: "service",
+        role: Role.SUPER_ADMIN,
+        name: "Central Admin",
+      },
+    };
+  }
+
+  // 2. Normal session cookie
   const session = await getSession();
 
   if (!session) {
