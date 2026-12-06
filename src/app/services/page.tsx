@@ -5,9 +5,9 @@ import PageBanner from "@/components/layout/PageBanner";
 const modules = [
   { href: "/vehicles", icon: ShoppingBag, title: "Vehicle & aircraft sales", text: "Cars, bikes and high-value assets with deposit or installments." },
   { href: "/rentals", icon: Car, title: "Car rental", text: "Daily hire with or without driver, deposit and extras." },
-  { href: "/login?next=/dashboard/flights", icon: Plane, title: "Flight booking", text: "One-way, return and multi-city requests." },
-  { href: "/login?next=/dashboard/tickets", icon: Ticket, title: "Train, bus & car tickets", text: "Seat selection and QR tickets." },
-  { href: "/login?next=/dashboard/rides", icon: Bike, title: "E-bike rides", text: "Scan, ride and pay from wallet." },
+  { href: "/flights", icon: Plane, title: "Flight booking", text: "One-way, return and multi-city requests." },
+  { href: "/tickets", icon: Ticket, title: "Train, bus & car tickets", text: "Seat selection and QR tickets." },
+  { href: "/rides", icon: Bike, title: "E-bike rides", text: "Scan, ride and pay from wallet." },
   { href: "/track", icon: Package, title: "Goods shipment", text: "Quote, book, track and deliver nationwide." },
 ];
 
