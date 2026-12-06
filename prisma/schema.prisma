@@ -1,10 +1,15 @@
+// Hama Logistics – Prisma schema
+// Division of Hama Enterprise Ng (CAC RC 8827959)
+// Currency: NGN  |  Timezone: Africa/Lagos
+
 generator client {
   provider = "prisma-client-js"
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 enum Role {
@@ -94,28 +99,59 @@ enum DeliverySpeed {
 }
 
 model User {
-  id            String   @id @default(cuid())
-  email         String?  @unique
-  phone         String?  @unique
-  passwordHash  String
-  firstName     String
-  lastName      String
-  role          Role     @default(CUSTOMER)
-  emailVerified Boolean  @default(false)
-  phoneVerified Boolean  @default(false)
-  avatarUrl     String?
-  isActive      Boolean  @default(true)
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
-  wallet        Wallet?
-  payments      Payment[]
-  notifications Notification[]
-  rentalBookings RentalBooking[]
-  saleOrders    SaleOrder[]
-  shipments     Shipment[] @relation("CustomerShipments")
-  supportTickets SupportTicket[]
-  auditLogs     AuditLog[]
-  wishlist      WishlistItem[]
+  id               String            @id @default(cuid())
+  email            String?           @unique
+  phone            String?           @unique
+  passwordHash     String
+  firstName        String
+  lastName         String
+  role             Role              @default(CUSTOMER)
+  emailVerified    Boolean           @default(false)
+  phoneVerified    Boolean           @default(false)
+  avatarUrl        String?
+  isActive         Boolean           @default(true)
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  addresses        Address[]
+  wallet           Wallet?
+  saleOrders       SaleOrder[]
+  rentalBookings   RentalBooking[]
+  flightBookings   FlightBooking[]
+  transportTickets TransportTicket[]
+  rides            Ride[]
+  shipments        Shipment[]        @relation("CustomerShipments")
+  driverShipments  Shipment[]        @relation("DriverShipments")
+  payments         Payment[]
+  notifications    Notification[]
+  supportTickets   SupportTicket[]
+  wishlist         WishlistItem[]
+  auditLogs        AuditLog[]
+  otpCodes         OtpCode[]
+}
+
+model Address {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  label     String?
+  line1     String
+  line2     String?
+  city      String
+  state     String
+  country   String   @default("NG")
+  isDefault Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+model OtpCode {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  code      String
+  channel   String
+  expiresAt DateTime
+  used      Boolean  @default(false)
+  createdAt DateTime @default(now())
 }
 
 model Wallet {
@@ -161,6 +197,7 @@ model Vehicle {
   transmission String?
   fuelType     String?
   color        String?
+  featured     Boolean          @default(false)
   createdAt    DateTime         @default(now())
   updatedAt    DateTime         @updatedAt
   images       VehicleImage[]
@@ -239,22 +276,148 @@ model RentalBooking {
   payments        Payment[]
 }
 
+model FlightBooking {
+  id           String        @id @default(cuid())
+  userId       String
+  user         User          @relation(fields: [userId], references: [id])
+  tripType     String
+  origin       String
+  destination  String
+  departDate   DateTime
+  returnDate   DateTime?
+  cabinClass   String        @default("ECONOMY")
+  airline      String?
+  flightNumber String?
+  totalAmount  Decimal       @db.Decimal(14, 2)
+  status       BookingStatus @default(PENDING_PAYMENT)
+  eticketUrl   String?
+  qrCode       String?
+  rawOffer     Json?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  passengers   Passenger[]
+  payments     Payment[]
+}
+
+model Passenger {
+  id              String        @id @default(cuid())
+  flightBookingId String
+  flightBooking   FlightBooking @relation(fields: [flightBookingId], references: [id], onDelete: Cascade)
+  firstName       String
+  lastName        String
+  dateOfBirth     DateTime?
+  passportNumber  String?
+  seat            String?
+  baggage         String?
+}
+
+model Route {
+  id          String     @id @default(cuid())
+  origin      String
+  destination String
+  mode        String
+  distanceKm  Float?
+  durationMin Int?
+  isActive    Boolean    @default(true)
+  createdAt   DateTime   @default(now())
+  schedules   Schedule[]
+}
+
+model Schedule {
+  id             String            @id @default(cuid())
+  routeId        String
+  route          Route             @relation(fields: [routeId], references: [id], onDelete: Cascade)
+  operator       String
+  departAt       DateTime
+  arriveAt       DateTime
+  vehicleLabel   String?
+  totalSeats     Int
+  availableSeats Int
+  price          Decimal           @db.Decimal(12, 2)
+  isActive       Boolean           @default(true)
+  tickets        TransportTicket[]
+}
+
+model TransportTicket {
+  id         String       @id @default(cuid())
+  userId     String
+  user       User         @relation(fields: [userId], references: [id])
+  scheduleId String
+  schedule   Schedule     @relation(fields: [scheduleId], references: [id])
+  seatNumber String?
+  qrCode     String
+  status     TicketStatus @default(VALID)
+  price      Decimal      @db.Decimal(12, 2)
+  createdAt  DateTime     @default(now())
+  payments   Payment[]
+}
+
+model Station {
+  id        String   @id @default(cuid())
+  name      String
+  address   String
+  lat       Float
+  lng       Float
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  bikes     EBike[]
+}
+
+model EBike {
+  id        String   @id @default(cuid())
+  code      String   @unique
+  stationId String?
+  station   Station? @relation(fields: [stationId], references: [id])
+  battery   Int      @default(100)
+  isFaulty  Boolean  @default(false)
+  isActive  Boolean  @default(true)
+  qrCode    String   @unique
+  createdAt DateTime @default(now())
+  rides     Ride[]
+}
+
+model Ride {
+  id          String     @id @default(cuid())
+  userId      String
+  user        User       @relation(fields: [userId], references: [id])
+  eBikeId     String
+  eBike       EBike      @relation(fields: [eBikeId], references: [id])
+  startedAt   DateTime   @default(now())
+  endedAt     DateTime?
+  startLat    Float?
+  startLng    Float?
+  endLat      Float?
+  endLng      Float?
+  durationMin Int?
+  amount      Decimal?   @db.Decimal(12, 2)
+  status      RideStatus @default(ACTIVE)
+}
+
 model Shipment {
-  id              String         @id @default(cuid())
-  trackingNumber  String         @unique
+  id              String          @id @default(cuid())
+  trackingNumber  String          @unique
   userId          String
-  user            User           @relation("CustomerShipments", fields: [userId], references: [id])
+  user            User            @relation("CustomerShipments", fields: [userId], references: [id])
+  driverId        String?
+  driver          User?           @relation("DriverShipments", fields: [driverId], references: [id])
   pickupAddress   String
   deliveryAddress String
   itemType        String
   weightKg        Float
-  speed           DeliverySpeed  @default(STANDARD)
-  insured         Boolean        @default(false)
-  estimatedPrice  Decimal        @db.Decimal(14, 2)
-  finalPrice      Decimal?       @db.Decimal(14, 2)
-  status          ShipmentStatus @default(ORDER_PLACED)
-  createdAt       DateTime       @default(now())
-  updatedAt       DateTime       @updatedAt
+  lengthCm        Float?
+  widthCm         Float?
+  heightCm        Float?
+  speed           DeliverySpeed   @default(STANDARD)
+  insured         Boolean         @default(false)
+  estimatedPrice  Decimal         @db.Decimal(14, 2)
+  finalPrice      Decimal?        @db.Decimal(14, 2)
+  status          ShipmentStatus  @default(ORDER_PLACED)
+  qrLabel         String?
+  podPhotoUrl     String?
+  podSignatureUrl String?
+  notes           String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
   events          ShipmentEvent[]
   payments        Payment[]
 }
@@ -270,29 +433,33 @@ model ShipmentEvent {
 }
 
 model Payment {
-  id              String         @id @default(cuid())
-  userId          String
-  user            User           @relation(fields: [userId], references: [id])
-  amount          Decimal        @db.Decimal(14, 2)
-  currency        String         @default("NGN")
-  method          PaymentMethod
-  status          PaymentStatus  @default(PENDING)
-  reference       String         @unique
-  paystackRef     String?
-  proofUrl        String?
-  rejectionReason String?
-  meta            Json?
-  receiptUrl      String?
-  qrCode          String?
-  description     String?
-  saleOrderId     String?
-  saleOrder       SaleOrder?     @relation(fields: [saleOrderId], references: [id])
-  rentalBookingId String?
-  rentalBooking   RentalBooking? @relation(fields: [rentalBookingId], references: [id])
-  shipmentId      String?
-  shipment        Shipment?      @relation(fields: [shipmentId], references: [id])
-  createdAt       DateTime       @default(now())
-  updatedAt       DateTime       @updatedAt
+  id                String           @id @default(cuid())
+  userId            String
+  user              User             @relation(fields: [userId], references: [id])
+  amount            Decimal          @db.Decimal(14, 2)
+  currency          String           @default("NGN")
+  method            PaymentMethod
+  status            PaymentStatus    @default(PENDING)
+  reference         String           @unique
+  paystackRef       String?
+  proofUrl          String?
+  rejectionReason   String?
+  meta              Json?
+  receiptUrl        String?
+  qrCode            String?
+  description       String?
+  saleOrderId       String?
+  saleOrder         SaleOrder?       @relation(fields: [saleOrderId], references: [id])
+  rentalBookingId   String?
+  rentalBooking     RentalBooking?   @relation(fields: [rentalBookingId], references: [id])
+  flightBookingId   String?
+  flightBooking     FlightBooking?   @relation(fields: [flightBookingId], references: [id])
+  transportTicketId String?
+  transportTicket   TransportTicket? @relation(fields: [transportTicketId], references: [id])
+  shipmentId        String?
+  shipment          Shipment?        @relation(fields: [shipmentId], references: [id])
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
 }
 
 model Notification {
