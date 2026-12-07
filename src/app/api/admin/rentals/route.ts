@@ -1,12 +1,11 @@
 import { NextResponse } from "next/server";
-import { getSession } from "@/lib/auth";
 import prisma from "@/lib/prisma";
+import { requireAdmin } from "@/lib/admin-auth";
 
 export async function GET() {
-  const session = await getSession();
-  if (!session || !["ADMIN", "SUPER_ADMIN"].includes(session.role)) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
+  const { error } = await requireAdmin();
+  if (error) return error;
+
   const bookings = await prisma.rentalBooking.findMany({
     orderBy: { createdAt: "desc" },
     take: 100,
