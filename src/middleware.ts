@@ -17,6 +17,18 @@ export function middleware(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
   const token = req.cookies.get(COOKIE_NAME)?.value;
   const session = token ? decodeJwtPayload(token) : null;
+  const role = session?.role || "CUSTOMER";
+  const isAdminRole = role === "ADMIN" || role === "SUPER_ADMIN";
+
+  if (pathname === "/admin/login") {
+    if (session?.sub && isAdminRole) {
+      return NextResponse.redirect(new URL("/admin", req.url));
+    }
+    if (session?.sub && !isAdminRole) {
+      return NextResponse.redirect(new URL("/dashboard", req.url));
+    }
+    return NextResponse.next();
+  }
 
   if (pathname.startsWith("/dashboard")) {
     if (!session?.sub) {
@@ -25,24 +37,32 @@ export function middleware(req: NextRequest) {
       url.searchParams.set("next", pathname + (search || ""));
       return NextResponse.redirect(url);
     }
+    if (isAdminRole) {
+      return NextResponse.redirect(new URL("/admin", req.url));
+    }
+    return NextResponse.next();
   }
 
   if (pathname.startsWith("/admin")) {
     if (!session?.sub) {
       const url = req.nextUrl.clone();
-      url.pathname = "/login";
+      url.pathname = "/admin/login";
       url.searchParams.set("next", pathname + (search || ""));
       return NextResponse.redirect(url);
     }
-    const role = session.role || "CUSTOMER";
-    if (role !== "ADMIN" && role !== "SUPER_ADMIN") {
+    if (!isAdminRole) {
       return NextResponse.redirect(new URL("/dashboard", req.url));
     }
+    return NextResponse.next();
+  }
+
+  if (pathname === "/login" && session?.sub && isAdminRole) {
+    return NextResponse.redirect(new URL("/admin", req.url));
   }
 
   return NextResponse.next();
 }
 
 export const config = {
-  matcher: ["/dashboard/:path*", "/admin/:path*"],
+  matcher: ["/dashboard/:path*", "/admin/:path*", "/login"],
 };

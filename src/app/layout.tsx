@@ -1,14 +1,11 @@
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
 import "./globals.css";
-import SiteBanner from "@/components/layout/SiteBanner";
-import Navbar from "@/components/layout/Navbar";
-import Footer from "@/components/layout/Footer";
-import WhatsAppButton from "@/components/layout/WhatsAppButton";
+import AppChrome from "@/components/layout/AppChrome";
 
 const inter = Inter({
   subsets: ["latin"],
-  variable: "--font-geist-sans",
+  variable: "--font-sans",
 });
 
 export const metadata: Metadata = {
@@ -26,11 +23,7 @@ export default function RootLayout({
   return (
     <html lang="en-NG">
       <body className={`${inter.variable} flex min-h-screen flex-col font-sans antialiased`}>
-        <SiteBanner />
-        <Navbar />
-        <main className="flex-1">{children}</main>
-        <Footer />
-        <WhatsAppButton />
+        <AppChrome>{children}</AppChrome>
       </body>
     </html>
   );
