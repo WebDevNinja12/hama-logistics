@@ -1,50 +1,53 @@
 import { NextRequest, NextResponse } from "next/server";
-import { z } from "zod";
 import { getSession } from "@/lib/auth";
 import prisma from "@/lib/prisma";
-import { DEFAULT_SERVICES, type ServicesConfig } from "@/lib/services-config";
+import {
+  DEFAULT_ENABLED_SERVICES,
+  normalizeEnabledServices,
+  SERVICE_MODULES,
+  type ServiceId,
+} from "@/lib/services-catalog";
+
+async function requireAdmin() {
+  const session = await getSession();
+  if (!session || !["ADMIN", "SUPER_ADMIN"].includes(session.role)) return null;
+  return session;
+}
 
 export async function GET() {
-  const session = await getSession();
-  if (!session || !["ADMIN", "SUPER_ADMIN"].includes(session.role)) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
+  const session = await requireAdmin();
+  if (!session) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   try {
-    const row = await prisma.setting.findUnique({ where: { key: "services_enabled" } });
-    const value = (row?.value as ServicesConfig | null) || DEFAULT_SERVICES;
-    return NextResponse.json({ services: { ...DEFAULT_SERVICES, ...value } });
-  } catch {
-    return NextResponse.json({ services: DEFAULT_SERVICES });
+    const row = await prisma.setting.findUnique({ where: { key: "enabled_services" } });
+    const enabled = normalizeEnabledServices(row?.value ?? DEFAULT_ENABLED_SERVICES);
+    return NextResponse.json({
+      enabled,
+      modules: SERVICE_MODULES.map((m) => ({ ...m, enabled: enabled[m.id] })),
+    });
+  } catch (e) {
+    console.error(e);
+    return NextResponse.json({ error: "Could not load services" }, { status: 500 });
   }
 }
 
-const schema = z.object({
-  vehicles: z.boolean(),
-  rentals: z.boolean(),
-  flights: z.boolean(),
-  tickets: z.boolean(),
-  rides: z.boolean(),
-  shipments: z.boolean(),
-});
-
 export async function PUT(req: NextRequest) {
+  const session = await requireAdmin();
+  if (!session) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   try {
-    const session = await getSession();
-    if (!session || !["ADMIN", "SUPER_ADMIN"].includes(session.role)) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    const body = await req.json();
+    const enabled = normalizeEnabledServices(body.enabled ?? body);
+    const clean: Record<string, boolean> = {};
+    for (const m of SERVICE_MODULES) {
+      clean[m.id] = Boolean(enabled[m.id as ServiceId]);
     }
-    const body = schema.parse(await req.json());
     await prisma.setting.upsert({
-      where: { key: "services_enabled" },
-      create: { key: "services_enabled", value: body, updatedBy: session.sub },
-      update: { value: body, updatedBy: session.sub },
+      where: { key: "enabled_services" },
+      create: { key: "enabled_services", value: clean, updatedBy: session.sub },
+      update: { value: clean, updatedBy: session.sub },
     });
-    return NextResponse.json({ ok: true, services: body });
+    return NextResponse.json({ ok: true, enabled: clean });
   } catch (e) {
-    if (e instanceof z.ZodError) {
-      return NextResponse.json({ error: "Invalid input" }, { status: 400 });
-    }
     console.error(e);
-    return NextResponse.json({ error: "Could not save" }, { status: 500 });
+    return NextResponse.json({ error: "Could not save services" }, { status: 500 });
   }
 }
