@@ -1,13 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { SERVICE_LABELS, type ServiceKey, DEFAULT_SERVICES } from "@/lib/services";
-
-const KEYS = Object.keys(SERVICE_LABELS) as ServiceKey[];
+import { SERVICE_META, DEFAULT_SERVICES, type ServicesConfig } from "@/lib/services-config";
 
 export default function AdminSettingsPage() {
   const [bank, setBank] = useState({ bankName: "", accountName: "", accountNumber: "" });
-  const [services, setServices] = useState(DEFAULT_SERVICES);
+  const [services, setServices] = useState<ServicesConfig>(DEFAULT_SERVICES);
   const [msg, setMsg] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -18,7 +16,7 @@ export default function AdminSettingsPage() {
       fetch("/api/admin/settings/services").then((r) => r.json()),
     ]).then(([b, s]) => {
       if (b.bank) setBank(b.bank);
-      if (s.services) setServices(s.services);
+      if (s.services) setServices({ ...DEFAULT_SERVICES, ...s.services });
       if (b.error || s.error) setError(b.error || s.error);
     });
   }, []);
@@ -58,7 +56,7 @@ export default function AdminSettingsPage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Save failed");
       setServices(data.services);
-      setMsg("Service availability updated.");
+      setMsg("Service visibility updated. Public site will show only enabled modules.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Save failed");
     } finally {
@@ -70,33 +68,37 @@ export default function AdminSettingsPage() {
     <div className="space-y-10">
       <div>
         <h1 className="section-title">Settings</h1>
-        <p className="mt-1 text-sm text-slate-500">Bank details and which services customers can book</p>
+        <p className="text-sm text-slate-500">Bank details and which services customers can use</p>
       </div>
       {error && <p className="text-sm text-red-600">{error}</p>}
       {msg && <p className="text-sm text-emerald-700">{msg}</p>}
-      <section className="card max-w-lg space-y-4 p-6">
-        <h2 className="font-semibold text-brand-900">Available services</h2>
-        <p className="text-sm text-slate-500">Turn modules on or off for the public site.</p>
-        <ul className="space-y-3">
-          {KEYS.map((key) => (
-            <li key={key} className="flex items-center justify-between gap-3 border-b border-slate-100 pb-3 last:border-0">
-              <span className="text-sm font-medium text-brand-900">{SERVICE_LABELS[key]}</span>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={services[key]}
-                onClick={() => setServices((s) => ({ ...s, [key]: !s[key] }))}
-                className={`relative h-7 w-12 rounded-full transition ${services[key] ? "bg-brand-600" : "bg-slate-300"}`}
-              >
-                <span className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition ${services[key] ? "left-5" : "left-0.5"}`} />
-              </button>
-            </li>
+      <section>
+        <h2 className="mb-3 text-lg font-semibold text-brand-900">Available services</h2>
+        <p className="mb-4 text-sm text-slate-500">
+          Turn a module off to hide it from the public menu and homepage. Existing bookings stay in the dashboard.
+        </p>
+        <div className="card space-y-3 p-5">
+          {SERVICE_META.map((s) => (
+            <label key={s.key} className="flex cursor-pointer items-center justify-between gap-4 border-b border-slate-100 py-2 last:border-0">
+              <span>
+                <span className="font-medium text-brand-900">{s.label}</span>
+                <span className="ml-2 text-xs text-slate-400">{s.href}</span>
+              </span>
+              <input
+                type="checkbox"
+                className="h-5 w-5 rounded border-slate-300 text-brand-600 focus:ring-brand-500"
+                checked={services[s.key]}
+                onChange={(e) => setServices({ ...services, [s.key]: e.target.checked })}
+              />
+            </label>
           ))}
-        </ul>
-        <button type="button" className="btn-primary" disabled={loading} onClick={saveServices}>Save services</button>
+          <button type="button" className="btn-primary mt-2" disabled={loading} onClick={saveServices}>
+            {loading ? "Saving..." : "Save services"}
+          </button>
+        </div>
       </section>
       <section>
-        <h2 className="mb-3 font-semibold text-brand-900">Bank account (transfer payments)</h2>
+        <h2 className="mb-3 text-lg font-semibold text-brand-900">Bank account (transfers)</h2>
         <form onSubmit={saveBank} className="card max-w-md space-y-4 p-6">
           <div>
             <label className="label">Bank name</label>
