@@ -6,8 +6,7 @@ export async function GET(req: NextRequest) {
   try {
     const sp = req.nextUrl.searchParams;
     const category = sp.get("category") as VehicleCategory | null;
-    const statusParam = sp.get("status");
-    const status = (statusParam as ListingStatus | null) || "AVAILABLE";
+    const status = (sp.get("status") as ListingStatus | null) || "AVAILABLE";
     const condition = sp.get("condition") as VehicleCondition | null;
     const location = sp.get("location")?.trim();
     const q = sp.get("q")?.trim();
@@ -49,12 +48,36 @@ export async function GET(req: NextRequest) {
             ? { year: "desc" }
             : { createdAt: "desc" };
 
+    // Explicit select avoids columns that may not exist yet in production (e.g. featured)
     const [vehicles, total] = await Promise.all([
       prisma.vehicle.findMany({
         where,
         orderBy,
         take,
-        include: { images: { orderBy: { sortOrder: "asc" }, take: 1 } },
+        select: {
+          id: true,
+          category: true,
+          make: true,
+          model: true,
+          year: true,
+          price: true,
+          condition: true,
+          mileage: true,
+          location: true,
+          description: true,
+          status: true,
+          forSale: true,
+          forRent: true,
+          rentPerDay: true,
+          rentPerHour: true,
+          deposit: true,
+          seats: true,
+          transmission: true,
+          fuelType: true,
+          color: true,
+          createdAt: true,
+          images: { orderBy: { sortOrder: "asc" }, take: 1, select: { id: true, url: true, alt: true } },
+        },
       }),
       prisma.vehicle.count({ where }),
     ]);
@@ -62,23 +85,11 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({
       total,
       vehicles: vehicles.map((v) => ({
-        id: v.id,
-        category: v.category,
-        make: v.make,
-        model: v.model,
-        year: v.year,
+        ...v,
         price: Number(v.price),
-        condition: v.condition,
-        mileage: v.mileage,
-        location: v.location,
-        description: v.description,
-        status: v.status,
-        forSale: v.forSale,
-        forRent: v.forRent,
         rentPerDay: v.rentPerDay != null ? Number(v.rentPerDay) : null,
         rentPerHour: v.rentPerHour != null ? Number(v.rentPerHour) : null,
         deposit: v.deposit != null ? Number(v.deposit) : null,
-        images: v.images,
       })),
     });
   } catch (e) {
