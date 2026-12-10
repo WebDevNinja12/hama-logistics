@@ -1,158 +1,116 @@
 import { NextRequest, NextResponse } from "next/server";
-import { z } from "zod";
 import { getSession } from "@/lib/auth";
 import prisma from "@/lib/prisma";
 import { generateRef } from "@/lib/utils";
 
-async function requireAdmin() {
-  const session = await getSession();
-  if (!session || !["ADMIN", "SUPER_ADMIN"].includes(session.role)) return null;
-  return session;
-}
-
 export async function GET() {
-  const session = await requireAdmin();
-  if (!session) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-
-  const [stations, bikes, activeRides] = await Promise.all([
-    prisma.station.findMany({ orderBy: { name: "asc" }, include: { _count: { select: { bikes: true } } } }),
-    prisma.eBike.findMany({
-      orderBy: { createdAt: "desc" },
-      include: { station: true, rides: { where: { status: "ACTIVE" }, take: 1 } },
-    }),
-    prisma.ride.findMany({
-      where: { status: "ACTIVE" },
-      include: {
-        user: { select: { firstName: true, lastName: true, phone: true } },
-        eBike: true,
-      },
-    }),
-  ]);
-
-  return NextResponse.json({
-    stations,
-    bikes: bikes.map((b) => ({ ...b, inUse: b.rides.length > 0 })),
-    activeRides,
-  });
+  const session = await getSession();
+  if (!session || !["ADMIN", "SUPER_ADMIN"].includes(session.role)) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+  try {
+    const [stations, bikes, activeRides] = await Promise.all([
+      prisma.station.findMany({ orderBy: { name: "asc" } }),
+      prisma.eBike.findMany({ include: { station: true }, orderBy: { createdAt: "desc" } }),
+      prisma.ride.findMany({
+        where: { status: "ACTIVE" },
+        include: {
+          eBike: true,
+          user: { select: { firstName: true, lastName: true } },
+        },
+        take: 20,
+      }),
+    ]);
+    return NextResponse.json({
+      stations,
+      bikes,
+      activeRides: activeRides.map((r) => ({ id: r.id, bike: r.eBike, user: r.user })),
+    });
+  } catch (e) {
+    console.error(e);
+    return NextResponse.json({ error: "Failed to load", stations: [], bikes: [], activeRides: [] }, { status: 500 });
+  }
 }
-
-const stationSchema = z.object({
-  kind: z.literal("station"),
-  name: z.string().min(2),
-  address: z.string().min(3),
-  lat: z.number(),
-  lng: z.number(),
-  isActive: z.boolean().optional(),
-});
-
-const bikeSchema = z.object({
-  kind: z.literal("bike"),
-  code: z.string().min(2),
-  stationId: z.string().optional().nullable(),
-  battery: z.number().int().min(0).max(100).optional(),
-  isFaulty: z.boolean().optional(),
-  isActive: z.boolean().optional(),
-});
-
-const forceEndSchema = z.object({
-  kind: z.literal("force_end"),
-  rideId: z.string().min(1),
-});
 
 export async function POST(req: NextRequest) {
   try {
-    const session = await requireAdmin();
-    if (!session) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-
+    const session = await getSession();
+    if (!session || !["ADMIN", "SUPER_ADMIN"].includes(session.role)) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
     const body = await req.json();
-    const kind = body.kind as string;
-
-    if (kind === "station") {
-      const data = stationSchema.parse(body);
+    if (body.type === "station") {
       const station = await prisma.station.create({
         data: {
-          name: data.name,
-          address: data.address,
-          lat: data.lat,
-          lng: data.lng,
-          isActive: data.isActive ?? true,
+          name: body.name,
+          address: body.address || body.name,
+          lat: Number(body.lat) || 6.5244,
+          lng: Number(body.lng) || 3.3792,
         },
       });
       return NextResponse.json({ station }, { status: 201 });
     }
-
-    if (kind === "bike") {
-      const data = bikeSchema.parse(body);
-      const bike = await prisma.eBike.create({
-        data: {
-          code: data.code,
-          stationId: data.stationId || null,
-          battery: data.battery ?? 100,
-          isFaulty: data.isFaulty ?? false,
-          isActive: data.isActive ?? true,
-          qrCode: generateRef("BK"),
-        },
-      });
-      return NextResponse.json({ bike }, { status: 201 });
-    }
-
-    if (kind === "force_end") {
-      const data = forceEndSchema.parse(body);
-      const ride = await prisma.ride.findUnique({ where: { id: data.rideId } });
-      if (!ride || ride.status !== "ACTIVE") {
-        return NextResponse.json({ error: "Active ride not found" }, { status: 404 });
-      }
-      const endedAt = new Date();
-      const durationMin = Math.max(1, Math.ceil((endedAt.getTime() - ride.startedAt.getTime()) / 60000));
-      const updated = await prisma.ride.update({
-        where: { id: ride.id },
-        data: { status: "COMPLETED", endedAt, durationMin, amount: 0 },
-      });
-      await prisma.auditLog.create({
-        data: { userId: session.sub, action: "RIDE_FORCE_END", entity: "Ride", entityId: ride.id },
-      });
-      return NextResponse.json({ ride: updated });
-    }
-
-    return NextResponse.json({ error: "Unknown kind" }, { status: 400 });
+    const code = body.code || generateRef("BK").slice(0, 10);
+    const bike = await prisma.eBike.create({
+      data: {
+        code,
+        qrCode: body.qrCode || `QR-${code}`,
+        stationId: body.stationId || null,
+        battery: body.battery ?? 100,
+      },
+    });
+    return NextResponse.json({ bike }, { status: 201 });
   } catch (e) {
-    if (e instanceof z.ZodError) {
-      return NextResponse.json({ error: e.errors[0]?.message }, { status: 400 });
-    }
     console.error(e);
-    return NextResponse.json({ error: "Request failed" }, { status: 500 });
+    return NextResponse.json({ error: "Create failed" }, { status: 500 });
   }
 }
 
-const patchBikeSchema = z.object({
-  id: z.string().min(1),
-  battery: z.number().int().min(0).max(100).optional(),
-  isFaulty: z.boolean().optional(),
-  isActive: z.boolean().optional(),
-  stationId: z.string().nullable().optional(),
-});
-
 export async function PATCH(req: NextRequest) {
   try {
-    const session = await requireAdmin();
-    if (!session) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-
-    const body = patchBikeSchema.parse(await req.json());
-    const bike = await prisma.eBike.update({
-      where: { id: body.id },
-      data: {
-        ...(body.battery !== undefined ? { battery: body.battery } : {}),
-        ...(body.isFaulty !== undefined ? { isFaulty: body.isFaulty } : {}),
-        ...(body.isActive !== undefined ? { isActive: body.isActive } : {}),
-        ...(body.stationId !== undefined ? { stationId: body.stationId } : {}),
-      },
-    });
-    return NextResponse.json({ bike });
-  } catch (e) {
-    if (e instanceof z.ZodError) {
-      return NextResponse.json({ error: e.errors[0]?.message }, { status: 400 });
+    const session = await getSession();
+    if (!session || !["ADMIN", "SUPER_ADMIN"].includes(session.role)) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
+    const body = await req.json();
+    if (body.action === "force_end" && body.rideId) {
+      const ride = await prisma.ride.update({
+        where: { id: body.rideId },
+        data: { endedAt: new Date(), status: "COMPLETED" },
+      });
+      return NextResponse.json({ ride });
+    }
+    if (body.bikeId) {
+      const bike = await prisma.eBike.update({
+        where: { id: body.bikeId },
+        data: { isActive: body.isActive ?? undefined, isFaulty: body.isFaulty ?? undefined },
+      });
+      return NextResponse.json({ bike });
+    }
+    return NextResponse.json({ error: "Unknown action" }, { status: 400 });
+  } catch (e) {
     console.error(e);
     return NextResponse.json({ error: "Update failed" }, { status: 500 });
+  }
+}
+
+export async function DELETE(req: NextRequest) {
+  const session = await getSession();
+  if (!session || !["ADMIN", "SUPER_ADMIN"].includes(session.role)) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+  const id = req.nextUrl.searchParams.get("id");
+  const type = req.nextUrl.searchParams.get("type") || "bike";
+  if (!id) return NextResponse.json({ error: "id required" }, { status: 400 });
+  try {
+    if (type === "station") {
+      await prisma.eBike.updateMany({ where: { stationId: id }, data: { stationId: null } });
+      await prisma.station.delete({ where: { id } });
+    } else {
+      await prisma.eBike.delete({ where: { id } });
+    }
+    return NextResponse.json({ ok: true });
+  } catch (e) {
+    return NextResponse.json({ error: "Delete failed" }, { status: 500 });
   }
 }
