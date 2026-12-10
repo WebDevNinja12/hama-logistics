@@ -1,18 +1,20 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
+import { getSession } from "@/lib/auth";
 import prisma from "@/lib/prisma";
-import { requireAdmin } from "@/lib/admin-auth";
 
-export async function GET(request: Request) {
-  const { error } = await requireAdmin();
-  if (error) return error;
-
+export async function GET(req: NextRequest) {
   try {
-    const { searchParams } = new URL(request.url);
-    const status = searchParams.get("status") || undefined;
-    const take = Math.min(Number(searchParams.get("limit")) || 50, 100);
-    const skip = Number(searchParams.get("skip")) || 0;
+    const session = await getSession();
+    if (!session || !["ADMIN", "SUPER_ADMIN"].includes(session.role)) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
 
-    const where = status ? { status: status as any } : {};
+    const sp = req.nextUrl.searchParams;
+    const take = Math.min(Number(sp.get("limit")) || 50, 100);
+    const skip = Number(sp.get("skip")) || 0;
+    const status = sp.get("status") || undefined;
+
+    const where = status ? { status: status as never } : {};
 
     const [vehicles, total] = await Promise.all([
       prisma.vehicle.findMany({
@@ -20,19 +22,30 @@ export async function GET(request: Request) {
         take,
         skip,
         orderBy: { createdAt: "desc" },
-        include: {
-          images: {
-            orderBy: { sortOrder: "asc" },
-            take: 1,
-          },
+        select: {
+          id: true,
+          category: true,
+          make: true,
+          model: true,
+          year: true,
+          price: true,
+          status: true,
+          location: true,
+          forSale: true,
+          forRent: true,
+          createdAt: true,
+          images: { orderBy: { sortOrder: "asc" }, take: 1, select: { id: true, url: true } },
         },
       }),
       prisma.vehicle.count({ where }),
     ]);
 
-    return NextResponse.json({ vehicles, total });
-  } catch (err) {
-    console.error("Admin vehicles error:", err);
-    return NextResponse.json({ error: "Failed to load vehicles" }, { status: 500 });
+    return NextResponse.json({
+      total,
+      vehicles: vehicles.map((v) => ({ ...v, price: Number(v.price) })),
+    });
+  } catch (e) {
+    console.error("Admin vehicles error:", e);
+    return NextResponse.json({ error: "Failed to load vehicles", vehicles: [] }, { status: 500 });
   }
 }

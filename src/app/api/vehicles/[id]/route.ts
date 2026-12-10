@@ -8,7 +8,31 @@ export async function GET(
   try {
     const vehicle = await prisma.vehicle.findUnique({
       where: { id: params.id },
-      include: { images: { orderBy: { sortOrder: "asc" } } },
+      select: {
+        id: true,
+        category: true,
+        make: true,
+        model: true,
+        year: true,
+        price: true,
+        condition: true,
+        mileage: true,
+        location: true,
+        description: true,
+        specs: true,
+        status: true,
+        forSale: true,
+        forRent: true,
+        rentPerDay: true,
+        rentPerHour: true,
+        deposit: true,
+        seats: true,
+        transmission: true,
+        fuelType: true,
+        color: true,
+        createdAt: true,
+        images: { orderBy: { sortOrder: "asc" }, select: { id: true, url: true, alt: true, sortOrder: true } },
+      },
     });
     if (!vehicle) {
       return NextResponse.json({ error: "Vehicle not found" }, { status: 404 });
