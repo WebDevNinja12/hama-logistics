@@ -3,17 +3,19 @@ import { z } from "zod";
 import { getSession } from "@/lib/auth";
 import prisma from "@/lib/prisma";
 
+function requireAdmin(session: { role: string } | null) {
+  return session && ["ADMIN", "SUPER_ADMIN"].includes(session.role);
+}
+
 export async function GET() {
-  const session = await getSession();
-  if (!session || !["ADMIN", "SUPER_ADMIN"].includes(session.role)) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
   try {
+    const session = await getSession();
+    if (!requireAdmin(session)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     const shipments = await prisma.shipment.findMany({
       orderBy: { createdAt: "desc" },
       take: 50,
       include: {
-        user: { select: { firstName: true, lastName: true, email: true } },
+        user: { select: { firstName: true, lastName: true, email: true, phone: true } },
         events: { orderBy: { createdAt: "desc" }, take: 3 },
       },
     });
@@ -30,42 +32,36 @@ export async function GET() {
   }
 }
 
-const patchSchema = z.object({
-  id: z.string(),
-  status: z.string().min(2),
-  note: z.string().optional(),
-  location: z.string().optional(),
-});
-
 export async function PATCH(req: NextRequest) {
   try {
     const session = await getSession();
-    if (!session || !["ADMIN", "SUPER_ADMIN"].includes(session.role)) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
-    const data = patchSchema.parse(await req.json());
-    const shipment = await prisma.shipment.update({
-      where: { id: data.id },
-      data: {
-        status: data.status as never,
-        events: {
-          create: {
-            status: data.status,
-            note: data.note || `Status set to ${data.status}`,
-            location: data.location,
-          },
+    if (!requireAdmin(session)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    const body = z.object({
+      id: z.string(),
+      status: z.enum(["ORDER_PLACED", "PICKED_UP", "IN_TRANSIT", "OUT_FOR_DELIVERY", "DELIVERED", "CANCELLED"]),
+      note: z.string().optional(),
+      location: z.string().optional(),
+    }).parse(await req.json());
+    const shipment = await prisma.$transaction(async (tx) => {
+      const updated = await tx.shipment.update({ where: { id: body.id }, data: { status: body.status } });
+      await tx.shipmentEvent.create({
+        data: {
+          shipmentId: body.id,
+          status: body.status,
+          note: body.note || `Status set to ${body.status}`,
+          location: body.location,
         },
-      },
-      include: { events: { orderBy: { createdAt: "asc" } } },
+      });
+      await tx.notification.create({
+        data: {
+          userId: updated.userId,
+          channel: "in_app",
+          title: "Shipment update",
+          body: `${updated.trackingNumber}: ${body.status.replace(/_/g, " ")}`,
+        },
+      });
+      return updated;
     });
-    await prisma.notification.create({
-      data: {
-        userId: shipment.userId,
-        channel: "in_app",
-        title: "Shipment update",
-        body: `${shipment.trackingNumber}: ${data.status.replace(/_/g, " ")}`,
-      },
-    }).catch(() => {});
     return NextResponse.json({ shipment });
   } catch (e) {
     if (e instanceof z.ZodError) return NextResponse.json({ error: e.errors[0]?.message }, { status: 400 });
