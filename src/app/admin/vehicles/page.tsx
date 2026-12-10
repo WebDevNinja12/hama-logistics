@@ -1,107 +1,74 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { formatNaira } from "@/lib/utils";
 
 type Vehicle = {
-  id: string;
-  make: string;
-  model: string;
-  year: number;
-  price: number;
-  status: string;
-  category: string;
-  location: string;
-  forSale: boolean;
-  forRent: boolean;
-};
-
-const empty = {
-  category: "CAR",
-  make: "",
-  model: "",
-  year: new Date().getFullYear(),
-  price: 0,
-  condition: "USED",
-  location: "Lagos",
-  description: "",
-  status: "AVAILABLE",
-  forSale: true,
-  forRent: false,
-  rentPerDay: undefined as number | undefined,
-  imageUrl: "",
+  id: string; make: string; model: string; year: number; price: number;
+  status: string; category: string; location: string; forSale: boolean; forRent: boolean;
 };
 
 export default function AdminVehiclesPage() {
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [error, setError] = useState("");
+  const [msg, setMsg] = useState("");
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
-  const [form, setForm] = useState(empty);
   const [busy, setBusy] = useState(false);
 
   function load() {
     setLoading(true);
     fetch("/api/admin/vehicles")
       .then((r) => r.json())
-      .then((d) => {
-        if (d.error) setError(d.error);
-        else setVehicles(d.vehicles || []);
-      })
+      .then((d) => { if (d.error) setError(d.error); else setVehicles(d.vehicles || []); })
       .catch(() => setError("Could not load vehicles"))
       .finally(() => setLoading(false));
   }
 
-  useEffect(() => {
-    load();
-  }, []);
+  useEffect(() => { load(); }, []);
 
-  async function onCreate(e: React.FormEvent) {
+  async function onCreate(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    setBusy(true);
-    setError("");
+    setError(""); setMsg(""); setBusy(true);
+    const fd = new FormData(e.currentTarget);
     try {
       const res = await fetch("/api/admin/vehicles", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          ...form,
-          price: Number(form.price),
-          year: Number(form.year),
-          rentPerDay: form.rentPerDay ? Number(form.rentPerDay) : undefined,
-          imageUrl: form.imageUrl || undefined,
+          make: fd.get("make"), model: fd.get("model"), year: Number(fd.get("year")),
+          price: Number(fd.get("price")), category: fd.get("category") || "CAR",
+          condition: fd.get("condition") || "USED", location: fd.get("location"),
+          description: fd.get("description") || undefined,
+          forSale: fd.get("forSale") === "on", forRent: fd.get("forRent") === "on",
+          rentPerDay: fd.get("rentPerDay") ? Number(fd.get("rentPerDay")) : undefined,
+          imageUrl: String(fd.get("imageUrl") || "") || undefined,
         }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Create failed");
-      setShowForm(false);
-      setForm(empty);
-      load();
+      setMsg("Vehicle listed."); setShowForm(false);
+      (e.target as HTMLFormElement).reset(); load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Create failed");
-    } finally {
-      setBusy(false);
-    }
+    } finally { setBusy(false); }
   }
 
   async function setStatus(id: string, status: string) {
-    setBusy(true);
+    setBusy(true); setError("");
     try {
       const res = await fetch("/api/admin/vehicles", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id, status }),
       });
-      if (!res.ok) {
-        const d = await res.json();
-        throw new Error(d.error || "Update failed");
-      }
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Update failed");
       load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Update failed");
-    } finally {
-      setBusy(false);
-    }
+    } finally { setBusy(false); }
   }
 
   async function remove(id: string) {
@@ -109,16 +76,12 @@ export default function AdminVehiclesPage() {
     setBusy(true);
     try {
       const res = await fetch(`/api/admin/vehicles?id=${encodeURIComponent(id)}`, { method: "DELETE" });
-      if (!res.ok) {
-        const d = await res.json();
-        throw new Error(d.error || "Delete failed");
-      }
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Delete failed");
       load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Delete failed");
-    } finally {
-      setBusy(false);
-    }
+    } finally { setBusy(false); }
   }
 
   return (
@@ -126,58 +89,40 @@ export default function AdminVehiclesPage() {
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="section-title">Vehicles</h1>
-          <p className="text-sm text-slate-500">Add, update status or remove catalogue listings</p>
+          <p className="text-sm text-slate-500">Add, update status, or remove sales/rental listings</p>
         </div>
-        <button type="button" className="btn-primary btn-sm" onClick={() => setShowForm((v) => !v)}>
-          {showForm ? "Cancel" : "Add listing"}
-        </button>
+        <div className="flex gap-2">
+          <Link href="/vehicles" className="btn-outline btn-sm">Public catalogue</Link>
+          <button type="button" className="btn-primary btn-sm" onClick={() => setShowForm((v) => !v)}>
+            {showForm ? "Cancel" : "Add listing"}
+          </button>
+        </div>
       </div>
       {error && <p className="mb-4 text-sm text-red-600">{error}</p>}
+      {msg && <p className="mb-4 text-sm text-emerald-700">{msg}</p>}
       {showForm && (
         <form onSubmit={onCreate} className="card mb-8 grid gap-3 p-5 sm:grid-cols-2">
-          <div>
-            <label className="label">Make</label>
-            <input className="input" required value={form.make} onChange={(e) => setForm({ ...form, make: e.target.value })} />
-          </div>
-          <div>
-            <label className="label">Model</label>
-            <input className="input" required value={form.model} onChange={(e) => setForm({ ...form, model: e.target.value })} />
-          </div>
-          <div>
-            <label className="label">Year</label>
-            <input type="number" className="input" required value={form.year} onChange={(e) => setForm({ ...form, year: Number(e.target.value) })} />
-          </div>
-          <div>
-            <label className="label">Price (₦)</label>
-            <input type="number" className="input" required value={form.price || ""} onChange={(e) => setForm({ ...form, price: Number(e.target.value) })} />
-          </div>
+          <div><label className="label">Make</label><input name="make" className="input" required placeholder="Toyota" /></div>
+          <div><label className="label">Model</label><input name="model" className="input" required placeholder="Corolla" /></div>
+          <div><label className="label">Year</label><input name="year" type="number" className="input" required defaultValue={2020} /></div>
+          <div><label className="label">Price (₦)</label><input name="price" type="number" className="input" required /></div>
           <div>
             <label className="label">Category</label>
-            <select className="input" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
-              {["CAR", "BIKE", "JET", "BUS", "TRUCK", "HELICOPTER", "OTHER"].map((c) => (
-                <option key={c} value={c}>{c}</option>
-              ))}
-            </select>
+            <select name="category" className="input"><option value="CAR">Car</option><option value="BIKE">Bike</option><option value="JET">Jet</option><option value="BUS">Bus</option><option value="OTHER">Other</option></select>
           </div>
           <div>
-            <label className="label">Location</label>
-            <input className="input" required value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} />
+            <label className="label">Condition</label>
+            <select name="condition" className="input"><option value="USED">Used</option><option value="NEW">New</option><option value="CERTIFIED">Certified</option></select>
           </div>
-          <div className="sm:col-span-2">
-            <label className="label">Image URL (optional)</label>
-            <input className="input" value={form.imageUrl} onChange={(e) => setForm({ ...form, imageUrl: e.target.value })} placeholder="https://..." />
+          <div><label className="label">Location</label><input name="location" className="input" required placeholder="Lagos" /></div>
+          <div><label className="label">Image URL</label><input name="imageUrl" className="input" placeholder="https://..." /></div>
+          <div className="sm:col-span-2"><label className="label">Description</label><textarea name="description" className="input min-h-[80px]" /></div>
+          <div><label className="label">Rent/day ₦</label><input name="rentPerDay" type="number" className="input" /></div>
+          <div className="flex items-end gap-4 pb-2">
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="forSale" defaultChecked /> For sale</label>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="forRent" /> For rent</label>
           </div>
-          <div className="sm:col-span-2 flex flex-wrap gap-4 text-sm">
-            <label className="flex items-center gap-2">
-              <input type="checkbox" checked={form.forSale} onChange={(e) => setForm({ ...form, forSale: e.target.checked })} /> For sale
-            </label>
-            <label className="flex items-center gap-2">
-              <input type="checkbox" checked={form.forRent} onChange={(e) => setForm({ ...form, forRent: e.target.checked })} /> For rent
-            </label>
-          </div>
-          <div className="sm:col-span-2">
-            <button type="submit" className="btn-primary" disabled={busy}>{busy ? "Saving..." : "Create listing"}</button>
-          </div>
+          <div className="sm:col-span-2"><button type="submit" className="btn-primary" disabled={busy}>{busy ? "Saving..." : "Create listing"}</button></div>
         </form>
       )}
       {loading && <p className="text-sm text-slate-500">Loading...</p>}
@@ -186,16 +131,17 @@ export default function AdminVehiclesPage() {
           <div key={v.id} className="card flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
             <div>
               <p className="font-semibold text-brand-900">{v.make} {v.model} ({v.year})</p>
-              <p className="text-slate-600">{v.category} · {v.location} · {v.status}</p>
-              <p className="font-bold text-brand-800">{formatNaira(Number(v.price))}</p>
+              <p className="text-slate-600">{v.category} · {v.location} · <span className="font-medium">{v.status}</span></p>
             </div>
-            <div className="flex flex-wrap gap-2">
-              <select className="input py-1 text-xs" value={v.status} disabled={busy} onChange={(e) => setStatus(v.id, e.target.value)}>
-                {["AVAILABLE", "RESERVED", "SOLD", "MAINTENANCE"].map((s) => (
-                  <option key={s} value={s}>{s}</option>
-                ))}
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="mr-2 font-bold text-brand-800">{formatNaira(Number(v.price))}</p>
+              <select className="input w-auto py-1 text-xs" value={v.status} disabled={busy} onChange={(e) => setStatus(v.id, e.target.value)}>
+                <option value="AVAILABLE">AVAILABLE</option>
+                <option value="RESERVED">RESERVED</option>
+                <option value="SOLD">SOLD</option>
+                <option value="MAINTENANCE">MAINTENANCE</option>
               </select>
-              <button type="button" className="btn-outline btn-sm" disabled={busy} onClick={() => remove(v.id)}>Remove</button>
+              <button type="button" className="btn-outline btn-sm text-red-600" disabled={busy} onClick={() => remove(v.id)}>Remove</button>
             </div>
           </div>
         ))}
