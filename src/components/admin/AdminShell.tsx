@@ -33,6 +33,7 @@ const nav = [
   { href: "/admin/wallets", label: "Wallets", icon: Wallet },
   { href: "/admin/support", label: "Support", icon: LifeBuoy },
   { href: "/admin/settings", label: "Settings", icon: Settings },
+  { href: "/admin/design-system", label: "Design system", icon: Settings },
 ];
 
 export default function AdminShell({
@@ -49,7 +50,19 @@ export default function AdminShell({
       <div className="border-b border-slate-200 bg-brand-950 text-white">
         <div className="container-app flex h-14 items-center justify-between">
           <p className="font-semibold">Hama Admin</p>
-          <p className="text-xs text-brand-200">{role || "Staff"}</p>
+          <div className="flex items-center gap-3">
+            <p className="text-xs text-brand-200">{role || "Staff"}</p>
+            <button
+              type="button"
+              className="rounded-lg bg-white/10 px-2.5 py-1 text-xs font-medium text-white hover:bg-white/20"
+              onClick={async () => {
+                await fetch("/api/auth/logout", { method: "POST" });
+                window.location.href = "/admin/login";
+              }}
+            >
+              Sign out
+            </button>
+          </div>
         </div>
       </div>
       <div className="container-app flex flex-col gap-6 py-6 lg:flex-row">
