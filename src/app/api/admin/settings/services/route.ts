@@ -2,15 +2,20 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getSession } from "@/lib/auth";
 import prisma from "@/lib/prisma";
-import { getServiceFlags } from "@/lib/services";
+import { DEFAULT_SERVICES, type ServicesConfig } from "@/lib/services-config";
 
 export async function GET() {
   const session = await getSession();
   if (!session || !["ADMIN", "SUPER_ADMIN"].includes(session.role)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
-  const flags = await getServiceFlags();
-  return NextResponse.json({ services: flags });
+  try {
+    const row = await prisma.setting.findUnique({ where: { key: "services_enabled" } });
+    const value = (row?.value as ServicesConfig | null) || DEFAULT_SERVICES;
+    return NextResponse.json({ services: { ...DEFAULT_SERVICES, ...value } });
+  } catch {
+    return NextResponse.json({ services: DEFAULT_SERVICES });
+  }
 }
 
 const schema = z.object({
@@ -34,7 +39,7 @@ export async function PUT(req: NextRequest) {
       create: { key: "services_enabled", value: body, updatedBy: session.sub },
       update: { value: body, updatedBy: session.sub },
     });
-    return NextResponse.json({ services: body });
+    return NextResponse.json({ ok: true, services: body });
   } catch (e) {
     if (e instanceof z.ZodError) {
       return NextResponse.json({ error: "Invalid input" }, { status: 400 });
