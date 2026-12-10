@@ -16,9 +16,9 @@ import {
 const services = [
   { href: "/vehicles", icon: ShoppingBag, title: "Vehicle & aircraft sales", desc: "Cars, bikes, jets — buy, deposit or request inspection.", color: "from-brand-500 to-brand-700" },
   { href: "/rentals", icon: Car, title: "Car rental", desc: "Daily or hourly hire, with or without a driver.", color: "from-sky-500 to-brand-600" },
-  { href: "/services", icon: Plane, title: "Flight booking", desc: "One-way, return and multi-city with e-tickets.", color: "from-indigo-500 to-brand-700" },
-  { href: "/services", icon: Ticket, title: "Train, bus & car tickets", desc: "Routes, seat maps and QR-validated tickets.", color: "from-violet-500 to-purple-700" },
-  { href: "/services", icon: Bike, title: "E-bike rides", desc: "Scan, ride and pay from your Hama wallet.", color: "from-emerald-500 to-teal-700" },
+  { href: "/flights", icon: Plane, title: "Flight booking", desc: "One-way, return and multi-city with e-tickets.", color: "from-indigo-500 to-brand-700" },
+  { href: "/tickets", icon: Ticket, title: "Train, bus & car tickets", desc: "Routes, seat maps and QR-validated tickets.", color: "from-violet-500 to-purple-700" },
+  { href: "/rides", icon: Bike, title: "E-bike rides", desc: "Scan, ride and pay from your Hama wallet.", color: "from-emerald-500 to-teal-700" },
   { href: "/track", icon: Package, title: "Goods shipment", desc: "Quote, track and deliver with live status updates.", color: "from-accent-500 to-accent-700" },
 ];
 
@@ -32,7 +32,7 @@ export default function HomePage() {
             Hama Enterprise Ng · RC 8827959
           </p>
           <h1 className="max-w-2xl text-3xl font-extrabold leading-tight tracking-tight sm:text-4xl lg:text-5xl">
-            Move people &amp; cargo <span className="text-accent-400">across Nigeria</span>
+            Move people & cargo <span className="text-accent-400">across Nigeria</span>
           </h1>
           <p className="mt-4 max-w-lg text-base text-brand-100 sm:text-lg">
             Flights, car hire, transport tickets, e-bikes, vehicle sales and nationwide shipping — one account, secure payments in ₦.
