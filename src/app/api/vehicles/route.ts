@@ -6,7 +6,8 @@ export async function GET(req: NextRequest) {
   try {
     const sp = req.nextUrl.searchParams;
     const category = sp.get("category") as VehicleCategory | null;
-    const status = (sp.get("status") as ListingStatus | null) || "AVAILABLE";
+    const statusParam = sp.get("status");
+    const status = (statusParam as ListingStatus | null) || "AVAILABLE";
     const condition = sp.get("condition") as VehicleCondition | null;
     const location = sp.get("location")?.trim();
     const q = sp.get("q")?.trim();
@@ -18,16 +19,16 @@ export async function GET(req: NextRequest) {
 
     const where: Prisma.VehicleWhereInput = {
       forSale,
-      ...(status ? { status } : {}),
+      status,
       ...(category ? { category } : {}),
       ...(condition ? { condition } : {}),
-      ...(location ? { location: { contains: location, mode: "insensitive" } } : {}),
+      ...(location ? { location: { contains: location } } : {}),
       ...(q
         ? {
             OR: [
-              { make: { contains: q, mode: "insensitive" } },
-              { model: { contains: q, mode: "insensitive" } },
-              { description: { contains: q, mode: "insensitive" } },
+              { make: { contains: q } },
+              { model: { contains: q } },
+              { description: { contains: q } },
             ],
           }
         : {}),
@@ -61,15 +62,28 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({
       total,
       vehicles: vehicles.map((v) => ({
-        ...v,
+        id: v.id,
+        category: v.category,
+        make: v.make,
+        model: v.model,
+        year: v.year,
         price: Number(v.price),
+        condition: v.condition,
+        mileage: v.mileage,
+        location: v.location,
+        description: v.description,
+        status: v.status,
+        forSale: v.forSale,
+        forRent: v.forRent,
         rentPerDay: v.rentPerDay != null ? Number(v.rentPerDay) : null,
         rentPerHour: v.rentPerHour != null ? Number(v.rentPerHour) : null,
         deposit: v.deposit != null ? Number(v.deposit) : null,
+        images: v.images,
       })),
     });
   } catch (e) {
-    console.error(e);
-    return NextResponse.json({ error: "Could not load vehicles", vehicles: [], total: 0 }, { status: 500 });
+    console.error("vehicles GET", e);
+    const message = e instanceof Error ? e.message : "Could not load vehicles";
+    return NextResponse.json({ error: message, vehicles: [], total: 0 }, { status: 500 });
   }
 }
