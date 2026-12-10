@@ -1,27 +1,35 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { SERVICE_META, DEFAULT_SERVICES, type ServicesConfig } from "@/lib/services-config";
+import { SERVICE_MODULES, type ServiceId, DEFAULT_ENABLED_SERVICES } from "@/lib/services-catalog";
 
 export default function AdminSettingsPage() {
   const [bank, setBank] = useState({ bankName: "", accountName: "", accountNumber: "" });
-  const [services, setServices] = useState<ServicesConfig>(DEFAULT_SERVICES);
+  const [enabled, setEnabled] = useState(DEFAULT_ENABLED_SERVICES);
   const [msg, setMsg] = useState("");
+  const [svcMsg, setSvcMsg] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [svcLoading, setSvcLoading] = useState(false);
 
   useEffect(() => {
-    Promise.all([
-      fetch("/api/admin/settings/bank").then((r) => r.json()),
-      fetch("/api/admin/settings/services").then((r) => r.json()),
-    ]).then(([b, s]) => {
-      if (b.bank) setBank(b.bank);
-      if (s.services) setServices({ ...DEFAULT_SERVICES, ...s.services });
-      if (b.error || s.error) setError(b.error || s.error);
-    });
+    fetch("/api/admin/settings/bank")
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.bank) setBank(d.bank);
+        if (d.error) setError(d.error);
+      })
+      .catch(() => setError("Could not load bank settings"));
+
+    fetch("/api/admin/settings/services")
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.enabled) setEnabled(d.enabled);
+      })
+      .catch(() => {});
   }, []);
 
-  async function saveBank(e: React.FormEvent) {
+  async function onBankSubmit(e: React.FormEvent) {
     e.preventDefault();
     setMsg("");
     setError("");
@@ -35,7 +43,7 @@ export default function AdminSettingsPage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Save failed");
       setBank(data.bank);
-      setMsg("Bank details saved.");
+      setMsg("Bank details saved. Customers will see these on checkout.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Save failed");
     } finally {
@@ -43,63 +51,71 @@ export default function AdminSettingsPage() {
     }
   }
 
-  async function saveServices() {
-    setMsg("");
+  async function onServicesSave() {
+    setSvcMsg("");
     setError("");
-    setLoading(true);
+    setSvcLoading(true);
     try {
       const res = await fetch("/api/admin/settings/services", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(services),
+        body: JSON.stringify({ enabled }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Save failed");
-      setServices(data.services);
-      setMsg("Service visibility updated. Public site will show only enabled modules.");
+      setEnabled(data.enabled);
+      setSvcMsg("Service visibility updated. Public nav and home will follow these flags.");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Save failed");
+      setError(err instanceof Error ? err.message : "Could not save services");
     } finally {
-      setLoading(false);
+      setSvcLoading(false);
     }
+  }
+
+  function toggle(id: ServiceId) {
+    setEnabled((prev) => ({ ...prev, [id]: !prev[id] }));
   }
 
   return (
     <div className="space-y-10">
       <div>
         <h1 className="section-title">Settings</h1>
-        <p className="text-sm text-slate-500">Bank details and which services customers can use</p>
+        <p className="mt-1 text-sm text-slate-500">Bank account and which services customers can use</p>
       </div>
+
       {error && <p className="text-sm text-red-600">{error}</p>}
-      {msg && <p className="text-sm text-emerald-700">{msg}</p>}
+
       <section>
         <h2 className="mb-3 text-lg font-semibold text-brand-900">Available services</h2>
         <p className="mb-4 text-sm text-slate-500">
-          Turn a module off to hide it from the public menu and homepage. Existing bookings stay in the dashboard.
+          Turn modules on or off for the public site (home tiles, services menu, direct links still respect login rules).
         </p>
-        <div className="card space-y-3 p-5">
-          {SERVICE_META.map((s) => (
-            <label key={s.key} className="flex cursor-pointer items-center justify-between gap-4 border-b border-slate-100 py-2 last:border-0">
-              <span>
-                <span className="font-medium text-brand-900">{s.label}</span>
-                <span className="ml-2 text-xs text-slate-400">{s.href}</span>
-              </span>
+        <div className="card divide-y divide-slate-100 p-0">
+          {SERVICE_MODULES.map((m) => (
+            <label key={m.id} className="flex cursor-pointer items-center justify-between gap-4 px-5 py-4 hover:bg-slate-50">
+              <div>
+                <p className="font-medium text-brand-900">{m.label}</p>
+                <p className="text-xs text-slate-500">{m.description} · {m.href}</p>
+              </div>
               <input
                 type="checkbox"
                 className="h-5 w-5 rounded border-slate-300 text-brand-600 focus:ring-brand-500"
-                checked={services[s.key]}
-                onChange={(e) => setServices({ ...services, [s.key]: e.target.checked })}
+                checked={Boolean(enabled[m.id])}
+                onChange={() => toggle(m.id)}
               />
             </label>
           ))}
-          <button type="button" className="btn-primary mt-2" disabled={loading} onClick={saveServices}>
-            {loading ? "Saving..." : "Save services"}
-          </button>
         </div>
+        {svcMsg && <p className="mt-3 text-sm text-emerald-700">{svcMsg}</p>}
+        <button type="button" className="btn-primary mt-4" disabled={svcLoading} onClick={onServicesSave}>
+          {svcLoading ? "Saving..." : "Save service visibility"}
+        </button>
       </section>
+
       <section>
-        <h2 className="mb-3 text-lg font-semibold text-brand-900">Bank account (transfers)</h2>
-        <form onSubmit={saveBank} className="card max-w-md space-y-4 p-6">
+        <h2 className="mb-3 text-lg font-semibold text-brand-900">Bank account</h2>
+        <p className="mb-4 text-sm text-slate-500">Shown to customers for bank-transfer payments</p>
+        <form onSubmit={onBankSubmit} className="card max-w-md space-y-4 p-6">
           <div>
             <label className="label">Bank name</label>
             <input className="input" value={bank.bankName} onChange={(e) => setBank({ ...bank, bankName: e.target.value })} required />
@@ -112,7 +128,10 @@ export default function AdminSettingsPage() {
             <label className="label">Account number</label>
             <input className="input" value={bank.accountNumber} onChange={(e) => setBank({ ...bank, accountNumber: e.target.value })} required />
           </div>
-          <button type="submit" className="btn-primary" disabled={loading}>{loading ? "Saving..." : "Save bank details"}</button>
+          {msg && <p className="text-sm text-emerald-700">{msg}</p>}
+          <button type="submit" className="btn-primary" disabled={loading}>
+            {loading ? "Saving..." : "Save bank details"}
+          </button>
         </form>
       </section>
     </div>

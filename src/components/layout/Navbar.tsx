@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Menu,
   X,
@@ -14,14 +14,16 @@ import {
   Bike,
   Package,
 } from "lucide-react";
+import type { EnabledServices } from "@/lib/services-catalog";
+import { DEFAULT_ENABLED_SERVICES } from "@/lib/services-catalog";
 
-const serviceLinks = [
-  { href: "/vehicles", label: "Buy a vehicle", icon: ShoppingBag },
-  { href: "/rentals", label: "Rent a car", icon: Car },
-  { href: "/flights", label: "Flights", icon: Plane },
-  { href: "/tickets", label: "Tickets", icon: Ticket },
-  { href: "/rides", label: "E-bike", icon: Bike },
-  { href: "/track", label: "Ship goods", icon: Package },
+const allServiceLinks = [
+  { id: "vehicles" as const, href: "/vehicles", label: "Buy a vehicle", icon: ShoppingBag },
+  { id: "rentals" as const, href: "/rentals", label: "Rent a car", icon: Car },
+  { id: "flights" as const, href: "/flights", label: "Flights", icon: Plane },
+  { id: "tickets" as const, href: "/tickets", label: "Tickets", icon: Ticket },
+  { id: "rides" as const, href: "/rides", label: "E-bike", icon: Bike },
+  { id: "shipments" as const, href: "/track", label: "Ship goods", icon: Package },
 ];
 
 const links = [
@@ -34,6 +36,18 @@ const links = [
 export default function Navbar() {
   const [open, setOpen] = useState(false);
   const [servicesOpen, setServicesOpen] = useState(false);
+  const [enabled, setEnabled] = useState<EnabledServices>(DEFAULT_ENABLED_SERVICES);
+
+  useEffect(() => {
+    fetch("/api/settings/services")
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.enabled) setEnabled(d.enabled);
+      })
+      .catch(() => {});
+  }, []);
+
+  const serviceLinks = allServiceLinks.filter((s) => enabled[s.id] !== false);
 
   return (
     <header className="sticky top-0 z-50 border-b border-surface-border bg-white/95 backdrop-blur">
@@ -80,15 +94,13 @@ export default function Navbar() {
               </div>
             )}
           </div>
-          <Link href="/track" className="rounded-lg px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50">
-            Track
-          </Link>
-          <Link href="/dashboard" className="btn-ghost btn-sm ml-1">
-            Account
-          </Link>
-          <Link href="/login" className="btn-primary btn-sm ml-1">
-            Sign in
-          </Link>
+          {enabled.shipments !== false && (
+            <Link href="/track" className="rounded-lg px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50">
+              Track
+            </Link>
+          )}
+          <Link href="/dashboard" className="btn-ghost btn-sm ml-1">Account</Link>
+          <Link href="/login" className="btn-primary btn-sm ml-1">Sign in</Link>
         </nav>
 
         <button type="button" className="rounded-lg p-2 text-slate-600 lg:hidden" onClick={() => setOpen((v) => !v)} aria-label="Menu">
@@ -110,7 +122,9 @@ export default function Navbar() {
               {s.label}
             </Link>
           ))}
-          <Link href="/track" className="block rounded-lg px-3 py-2.5 text-sm font-medium" onClick={() => setOpen(false)}>Track shipment</Link>
+          {enabled.shipments !== false && (
+            <Link href="/track" className="block rounded-lg px-3 py-2.5 text-sm font-medium" onClick={() => setOpen(false)}>Track shipment</Link>
+          )}
           <Link href="/dashboard" className="btn-outline mt-2 w-full" onClick={() => setOpen(false)}>Account</Link>
           <Link href="/login" className="btn-primary mt-2 w-full" onClick={() => setOpen(false)}>Sign in</Link>
         </div>
