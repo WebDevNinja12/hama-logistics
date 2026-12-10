@@ -30,9 +30,10 @@ function LoginForm() {
       if (!res.ok) throw new Error(data.error || "Login failed");
       const role = data.user?.role;
       if (role === "ADMIN" || role === "SUPER_ADMIN") {
-        router.push(next.startsWith("/admin") ? next : "/admin");
+        router.push("/admin");
       } else {
-        router.push(next.startsWith("/admin") ? "/dashboard" : next);
+        const dest = next.startsWith("/admin") ? "/dashboard" : next;
+        router.push(dest || "/dashboard");
       }
       router.refresh();
     } catch (err) {
@@ -43,29 +44,39 @@ function LoginForm() {
   }
 
   return (
-    <div className="card w-full max-w-md p-6 sm:p-8">
-      <h1 className="text-center text-xl font-bold text-primary">Sign in</h1>
-      <p className="mt-1 text-center text-sm text-slate-500">Hama Logistics account</p>
-      {error && (
-        <p className="mt-4 rounded-control bg-danger-50 px-3 py-2 text-center text-sm text-danger-700">{error}</p>
-      )}
-      <form onSubmit={onSubmit} className="mt-6 space-y-4">
-        <div>
-          <label className="label" htmlFor="identifier">Email or phone</label>
-          <input id="identifier" name="identifier" className="input" required placeholder="you@example.com" autoComplete="username" />
-        </div>
-        <div>
-          <label className="label" htmlFor="password">Password</label>
-          <PasswordInput id="password" name="password" required autoComplete="current-password" />
-        </div>
-        <button type="submit" className="btn-primary w-full" disabled={loading}>
-          {loading ? "Signing in…" : "Sign in"}
-        </button>
-      </form>
-      <p className="mt-4 text-center text-sm text-slate-500">
-        New?{" "}
-        <Link href={`/register?next=${encodeURIComponent(next)}`} className="font-semibold text-secondary">
-          Create an account
+    <div className="w-full max-w-md">
+      <div className="card p-6 sm:p-8">
+        <h1 className="text-center text-xl font-bold text-primary">Sign in</h1>
+        <p className="mt-1 text-center text-sm text-slate-500">Customer account</p>
+        {error && (
+          <p className="mt-4 rounded-control bg-danger-50 px-3 py-2 text-center text-sm text-danger-700">
+            {error}
+          </p>
+        )}
+        <form onSubmit={onSubmit} className="mt-6 space-y-4">
+          <div>
+            <label className="label" htmlFor="identifier">Email or phone</label>
+            <input id="identifier" name="identifier" className="input" required placeholder="you@example.com" autoComplete="username" />
+          </div>
+          <div>
+            <label className="label" htmlFor="password">Password</label>
+            <PasswordInput id="password" name="password" required autoComplete="current-password" />
+          </div>
+          <button type="submit" className="btn-primary w-full" disabled={loading}>
+            {loading ? "Signing in..." : "Sign in"}
+          </button>
+        </form>
+        <p className="mt-4 text-center text-sm text-slate-500">
+          New?{" "}
+          <Link href={`/register?next=${encodeURIComponent(next)}`} className="font-semibold text-secondary">
+            Create an account
+          </Link>
+        </p>
+      </div>
+      <p className="mt-6 text-center text-xs text-slate-400">
+        Staff?{" "}
+        <Link href="/admin/login" className="font-medium text-brand-600 hover:underline">
+          Admin sign in
         </Link>
       </p>
     </div>
@@ -79,11 +90,13 @@ export default function LoginPage() {
         <div className="container-app py-16 sm:py-20 lg:py-24">
           <p className="text-sm text-white/70">Home / Login</p>
           <h1 className="mt-3 text-3xl font-extrabold sm:text-4xl lg:text-5xl">Sign in</h1>
-          <p className="mt-3 text-base text-white/80 sm:text-lg">Access your Hama Logistics account</p>
+          <p className="mt-3 text-base text-white/80 sm:text-lg">
+            Access your Hama Logistics customer account
+          </p>
         </div>
       </section>
       <div className="container-app flex min-h-[50vh] items-center justify-center py-12">
-        <Suspense fallback={<div className="text-slate-500">Loading…</div>}>
+        <Suspense fallback={<div className="text-slate-500">Loading...</div>}>
           <LoginForm />
         </Suspense>
       </div>

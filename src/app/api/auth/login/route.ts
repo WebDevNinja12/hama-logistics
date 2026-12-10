@@ -1,26 +1,37 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import prisma from "@/lib/prisma";
-import { setSessionCookie, signToken, verifyPassword } from "@/lib/auth";
+import { verifyPassword, signToken, setSessionCookie } from "@/lib/auth";
 
 const schema = z.object({
-  identifier: z.string().min(1),
+  identifier: z.string().min(3),
   password: z.string().min(1),
+  panel: z.enum(["admin", "customer"]).optional(),
 });
 
 export async function POST(req: NextRequest) {
   try {
-    const body = schema.parse(await req.json());
-    const id = body.identifier.trim();
+    const body = await req.json();
+    const { identifier, password, panel } = schema.parse(body);
+
     const user = await prisma.user.findFirst({
       where: {
-        OR: [{ email: id }, { phone: id }],
+        OR: [{ email: identifier }, { phone: identifier }],
         isActive: true,
       },
     });
-    if (!user || !(await verifyPassword(body.password, user.passwordHash))) {
+
+    if (!user || !(await verifyPassword(password, user.passwordHash))) {
       return NextResponse.json({ error: "Invalid credentials" }, { status: 401 });
     }
+
+    if (panel === "admin" && user.role !== "ADMIN" && user.role !== "SUPER_ADMIN") {
+      return NextResponse.json(
+        { error: "This portal is for staff only. Use the customer sign-in page." },
+        { status: 403 }
+      );
+    }
+
     const token = signToken({
       sub: user.id,
       email: user.email,
@@ -29,6 +40,7 @@ export async function POST(req: NextRequest) {
       name: `${user.firstName} ${user.lastName}`,
     });
     await setSessionCookie(token);
+
     return NextResponse.json({
       user: {
         id: user.id,
@@ -41,7 +53,7 @@ export async function POST(req: NextRequest) {
     });
   } catch (e) {
     if (e instanceof z.ZodError) {
-      return NextResponse.json({ error: e.errors[0]?.message || "Invalid input" }, { status: 400 });
+      return NextResponse.json({ error: "Invalid input" }, { status: 400 });
     }
     console.error(e);
     return NextResponse.json({ error: "Login failed" }, { status: 500 });
