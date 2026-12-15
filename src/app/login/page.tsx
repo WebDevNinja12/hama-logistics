@@ -59,7 +59,12 @@ function LoginForm() {
             <input id="identifier" name="identifier" className="input" required placeholder="you@example.com" autoComplete="username" />
           </div>
           <div>
-            <label className="label" htmlFor="password">Password</label>
+            <div className="mb-1 flex items-center justify-between">
+              <label className="label mb-0" htmlFor="password">Password</label>
+              <Link href="/forgot-password" className="text-xs font-medium text-brand-600 hover:underline">
+                Forgot password?
+              </Link>
+            </div>
             <PasswordInput id="password" name="password" required autoComplete="current-password" />
           </div>
           <button type="submit" className="btn-primary w-full" disabled={loading}>
