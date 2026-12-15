@@ -74,25 +74,37 @@ export async function GET(req: NextRequest) {
 
 const createSchema = z.object({
   category: z.enum(["CAR", "BIKE", "BUS", "TRUCK", "JET", "HELICOPTER", "OTHER"]).default("CAR"),
-  make: z.string().min(1),
-  model: z.string().min(1),
-  year: z.number().int().min(1980).max(2035),
-  price: z.number().positive(),
+  make: z.string().min(1, "Make is required"),
+  model: z.string().min(1, "Model is required"),
+  year: z.coerce.number().int().min(1980).max(2035),
+  price: z.coerce.number().positive("Price must be greater than 0"),
   condition: z.enum(["NEW", "USED", "CERTIFIED"]).default("USED"),
-  mileage: z.number().int().optional().nullable(),
-  location: z.string().min(2),
+  mileage: z.coerce.number().int().optional().nullable(),
+  location: z.string().min(2, "Location is required"),
   description: z.string().optional().nullable(),
   status: z.enum(["AVAILABLE", "RESERVED", "SOLD", "MAINTENANCE"]).default("AVAILABLE"),
   forSale: z.boolean().default(true),
   forRent: z.boolean().default(false),
-  rentPerDay: z.number().optional().nullable(),
-  rentPerHour: z.number().optional().nullable(),
-  deposit: z.number().optional().nullable(),
-  seats: z.number().int().optional().nullable(),
+  rentPerDay: z.coerce.number().optional().nullable(),
+  rentPerHour: z.coerce.number().optional().nullable(),
+  deposit: z.coerce.number().optional().nullable(),
+  seats: z.coerce.number().int().optional().nullable(),
   transmission: z.string().optional().nullable(),
   fuelType: z.string().optional().nullable(),
   color: z.string().optional().nullable(),
-  imageUrl: z.string().url().optional().nullable(),
+  imageUrl: z
+    .string()
+    .optional()
+    .nullable()
+    .transform((v) => {
+      if (!v || !String(v).trim()) return null;
+      try {
+        new URL(String(v));
+        return String(v).trim();
+      } catch {
+        return null;
+      }
+    }),
 });
 
 export async function POST(req: NextRequest) {
@@ -100,18 +112,25 @@ export async function POST(req: NextRequest) {
     if (!(await requireAdmin())) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
-    const data = createSchema.parse(await req.json());
+    const raw = await req.json();
+    const data = createSchema.parse({
+      ...raw,
+      mileage: raw.mileage === "" || raw.mileage == null ? null : raw.mileage,
+      rentPerDay: raw.rentPerDay === "" || raw.rentPerDay == null ? null : raw.rentPerDay,
+      imageUrl: raw.imageUrl === "" ? null : raw.imageUrl,
+    });
+
     const vehicle = await prisma.vehicle.create({
       data: {
         category: data.category,
-        make: data.make,
-        model: data.model,
+        make: data.make.trim(),
+        model: data.model.trim(),
         year: data.year,
         price: data.price,
         condition: data.condition,
         mileage: data.mileage ?? undefined,
-        location: data.location,
-        description: data.description ?? undefined,
+        location: data.location.trim(),
+        description: data.description?.trim() || undefined,
         status: data.status,
         forSale: data.forSale,
         forRent: data.forRent,
@@ -119,15 +138,24 @@ export async function POST(req: NextRequest) {
         rentPerHour: data.rentPerHour ?? undefined,
         deposit: data.deposit ?? undefined,
         seats: data.seats ?? undefined,
-        transmission: data.transmission ?? undefined,
-        fuelType: data.fuelType ?? undefined,
-        color: data.color ?? undefined,
-        images: data.imageUrl
-          ? { create: { url: data.imageUrl, alt: `${data.make} ${data.model}`, sortOrder: 0 } }
-          : undefined,
+        transmission: data.transmission || undefined,
+        fuelType: data.fuelType || undefined,
+        color: data.color || undefined,
+        ...(data.imageUrl
+          ? {
+              images: {
+                create: {
+                  url: data.imageUrl,
+                  alt: `${data.make} ${data.model}`,
+                  sortOrder: 0,
+                },
+              },
+            }
+          : {}),
       },
       select: vehicleSelect,
     });
+
     return NextResponse.json(
       {
         vehicle: {
@@ -145,6 +173,16 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: e.errors[0]?.message || "Invalid input" }, { status: 400 });
     }
     console.error("Admin vehicles POST", e);
-    return NextResponse.json({ error: "Could not create vehicle" }, { status: 500 });
+    const msg = e instanceof Error ? e.message : "Could not create vehicle";
+    if (/featured/i.test(msg) || /column.*does not exist/i.test(msg)) {
+      return NextResponse.json(
+        {
+          error:
+            "Database is missing a column the app expected. Schema was updated — redeploy should fix. If it persists, run prisma db push.",
+        },
+        { status: 500 }
+      );
+    }
+    return NextResponse.json({ error: msg.slice(0, 240) || "Could not create vehicle" }, { status: 500 });
   }
 }
