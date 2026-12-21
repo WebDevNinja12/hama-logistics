@@ -4,7 +4,26 @@ import { cookies } from "next/headers";
 import { Role } from "@prisma/client";
 import prisma from "./prisma";
 
-const JWT_SECRET = process.env.JWT_SECRET || "hama-logistics-dev-secret-change-me";
+function requireJwtSecret(): string {
+  const secret = process.env.JWT_SECRET;
+  if (!secret || secret.length < 16) {
+    if (process.env.NODE_ENV === "production") {
+      throw new Error("JWT_SECRET must be set (min 16 characters) in production");
+    }
+    // Dev only — never a fixed string that could ship to production
+    if (!(globalThis as { __hlDevJwt?: string }).__hlDevJwt) {
+      (globalThis as { __hlDevJwt?: string }).__hlDevJwt = require("crypto")
+        .randomBytes(32)
+        .toString("hex");
+      console.warn(
+        "[auth] JWT_SECRET unset — ephemeral dev secret (tokens invalid after restart)"
+      );
+    }
+    return (globalThis as { __hlDevJwt: string }).__hlDevJwt;
+  }
+  return secret;
+}
+
 const JWT_EXPIRES = process.env.JWT_EXPIRES_IN || "7d";
 const COOKIE_NAME = "hl_session";
 
@@ -26,12 +45,14 @@ export async function verifyPassword(password: string, hash: string): Promise<bo
 }
 
 export function signToken(payload: SessionPayload): string {
-  return jwt.sign(payload, JWT_SECRET, { expiresIn: JWT_EXPIRES } as jwt.SignOptions);
+  return jwt.sign(payload, requireJwtSecret(), {
+    expiresIn: JWT_EXPIRES,
+  } as jwt.SignOptions);
 }
 
 export function verifyToken(token: string): SessionPayload | null {
   try {
-    return jwt.verify(token, JWT_SECRET) as SessionPayload;
+    return jwt.verify(token, requireJwtSecret()) as SessionPayload;
   } catch {
     return null;
   }
@@ -44,6 +65,7 @@ export async function setSessionCookie(token: string) {
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
     path: "/",
+    // 7d default documented: long-lived ops staff sessions; override JWT_EXPIRES_IN if needed
     maxAge: 60 * 60 * 24 * 7,
   });
 }
