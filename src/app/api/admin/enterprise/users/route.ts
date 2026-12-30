@@ -1,32 +1,53 @@
 import { NextRequest, NextResponse } from "next/server";
+import prisma from "@/lib/prisma";
+import { assertAdminServiceKey } from "@/lib/auth";
 
-export const dynamic = "force-dynamic";
-
-function okKey(req: NextRequest) {
-  const key = req.headers.get("x-admin-service-key") || "";
-  return !!process.env.ADMIN_SERVICE_KEY && key === process.env.ADMIN_SERVICE_KEY;
-}
-
-/** List logistics admin/staff accounts for company-admin directory */
 export async function GET(req: NextRequest) {
-  if (!okKey(req)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!assertAdminServiceKey(req)) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
 
-  // Prefer real admin table when present; otherwise surface env admin only
-  const email = process.env.ADMIN_EMAIL || process.env.LOGISTICS_ADMIN_EMAIL || "";
-  const users = email
-    ? [
-        {
-          email,
-          name: "Logistics Admin",
-          role: "ADMIN",
-          isActive: true,
-          status: "ACTIVE",
-        },
-      ]
-    : [];
+  const q = req.nextUrl.searchParams.get("q")?.trim() || "";
+  const role = req.nextUrl.searchParams.get("role") || undefined;
+  const take = Math.min(Number(req.nextUrl.searchParams.get("limit") || 50), 100);
 
-  return NextResponse.json({
-    users,
-    note: "Extend this route to query your real Admin/User model when available",
+  const users = await prisma.user.findMany({
+    where: {
+      ...(role
+        ? {
+            role: role as
+              | "CUSTOMER"
+              | "ADMIN"
+              | "SUPER_ADMIN"
+              | "DRIVER"
+              | "VENDOR",
+          }
+        : {}),
+      ...(q
+        ? {
+            OR: [
+              { email: { contains: q, mode: "insensitive" } },
+              { phone: { contains: q } },
+              { firstName: { contains: q, mode: "insensitive" } },
+              { lastName: { contains: q, mode: "insensitive" } },
+            ],
+          }
+        : {}),
+    },
+    orderBy: { createdAt: "desc" },
+    take,
+    select: {
+      id: true,
+      email: true,
+      phone: true,
+      firstName: true,
+      lastName: true,
+      role: true,
+      isActive: true,
+      emailVerified: true,
+      createdAt: true,
+    },
   });
+
+  return NextResponse.json({ users });
 }

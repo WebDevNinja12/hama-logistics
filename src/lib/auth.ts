@@ -4,27 +4,19 @@ import { cookies } from "next/headers";
 import { Role } from "@prisma/client";
 import prisma from "./prisma";
 
-function requireJwtSecret(): string {
-  const secret = process.env.JWT_SECRET;
+function getJwtSecret(): string {
+  const secret = process.env.JWT_SECRET?.trim();
   if (!secret || secret.length < 16) {
     if (process.env.NODE_ENV === "production") {
-      throw new Error("JWT_SECRET must be set (min 16 characters) in production");
+      throw new Error("JWT_SECRET must be set to a strong value in production");
     }
-    // Dev only — never a fixed string that could ship to production
-    if (!(globalThis as { __hlDevJwt?: string }).__hlDevJwt) {
-      (globalThis as { __hlDevJwt?: string }).__hlDevJwt = require("crypto")
-        .randomBytes(32)
-        .toString("hex");
-      console.warn(
-        "[auth] JWT_SECRET unset — ephemeral dev secret (tokens invalid after restart)"
-      );
-    }
-    return (globalThis as { __hlDevJwt: string }).__hlDevJwt;
+    return "hama-logistics-dev-only-not-for-production";
   }
   return secret;
 }
 
 const JWT_EXPIRES = process.env.JWT_EXPIRES_IN || "7d";
+const ADMIN_JWT_EXPIRES = process.env.ADMIN_JWT_EXPIRES_IN || "8h";
 const COOKIE_NAME = "hl_session";
 
 export type SessionPayload = {
@@ -40,33 +32,41 @@ export async function hashPassword(password: string): Promise<string> {
   return bcrypt.hash(password, rounds);
 }
 
-export async function verifyPassword(password: string, hash: string): Promise<boolean> {
+export async function verifyPassword(
+  password: string,
+  hash: string
+): Promise<boolean> {
   return bcrypt.compare(password, hash);
 }
 
-export function signToken(payload: SessionPayload): string {
-  return jwt.sign(payload, requireJwtSecret(), {
-    expiresIn: JWT_EXPIRES,
-  } as jwt.SignOptions);
+export function signToken(
+  payload: SessionPayload,
+  opts?: { adminSession?: boolean }
+): string {
+  const expiresIn = opts?.adminSession ? ADMIN_JWT_EXPIRES : JWT_EXPIRES;
+  return jwt.sign(payload, getJwtSecret(), { expiresIn } as jwt.SignOptions);
 }
 
 export function verifyToken(token: string): SessionPayload | null {
   try {
-    return jwt.verify(token, requireJwtSecret()) as SessionPayload;
+    return jwt.verify(token, getJwtSecret()) as SessionPayload;
   } catch {
     return null;
   }
 }
 
-export async function setSessionCookie(token: string) {
+export async function setSessionCookie(
+  token: string,
+  opts?: { adminSession?: boolean }
+) {
   const store = await cookies();
+  const maxAge = opts?.adminSession ? 60 * 60 * 8 : 60 * 60 * 24 * 7;
   store.set(COOKIE_NAME, token, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
     path: "/",
-    // 7d default documented: long-lived ops staff sessions; override JWT_EXPIRES_IN if needed
-    maxAge: 60 * 60 * 24 * 7,
+    maxAge,
   });
 }
 
@@ -113,4 +113,13 @@ export function generateOtp(length = 6): string {
   let code = "";
   for (let i = 0; i < length; i++) code += Math.floor(Math.random() * 10);
   return code;
+}
+
+export function assertAdminServiceKey(req: Request): boolean {
+  const expected = process.env.ADMIN_SERVICE_KEY?.trim();
+  if (!expected) return false;
+  const header =
+    req.headers.get("x-admin-service-key") ||
+    req.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
+  return Boolean(header && header === expected);
 }
