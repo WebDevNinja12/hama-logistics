@@ -16,6 +16,7 @@ export type PaymentInitInput = {
   shipmentId?: string;
   walletTopUp?: boolean;
   installmentId?: string;
+  idempotencyKey?: string;
 };
 
 export type PaymentInitResult = {
@@ -89,11 +90,11 @@ export class BankTransferProvider implements PaymentProvider {
         flightBookingId: input.flightBookingId,
         transportTicketId: input.transportTicketId,
         shipmentId: input.shipmentId,
-        meta: input.walletTopUp
-          ? { walletTopUp: true }
-          : input.installmentId
-            ? { installmentId: input.installmentId }
-            : undefined,
+        meta: {
+          ...(input.walletTopUp ? { walletTopUp: true } : {}),
+          ...(input.installmentId ? { installmentId: input.installmentId } : {}),
+          ...(input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : {}),
+        },
       },
     });
 
