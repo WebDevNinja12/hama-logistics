@@ -1,30 +1,46 @@
 import { NextRequest, NextResponse } from "next/server";
+import prisma from "@/lib/prisma";
+import { assertAdminServiceKey } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
-function okKey(req: NextRequest) {
-  const key = req.headers.get("x-admin-service-key") || "";
-  return !!process.env.ADMIN_SERVICE_KEY && key === process.env.ADMIN_SERVICE_KEY;
-}
-
 export async function POST(req: NextRequest) {
-  if (!okKey(req)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-
-  let body: { email?: string; action?: string };
-  try {
-    body = await req.json();
-  } catch {
-    return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
+  if (!process.env.ADMIN_SERVICE_KEY?.trim()) {
+    return NextResponse.json(
+      { error: "ADMIN_SERVICE_KEY not configured" },
+      { status: 503 }
+    );
+  }
+  if (!assertAdminServiceKey(req)) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const email = String(body.email || "").toLowerCase().trim();
+  const body = await req.json().catch(() => ({}));
+  const email = String(body.email || "")
+    .toLowerCase()
+    .trim();
   const action = String(body.action || "REVOKE").toUpperCase();
+  if (!email) {
+    return NextResponse.json({ error: "email required" }, { status: 400 });
+  }
 
-  // Hook: mark admin inactive in your DB here
-  console.info("[enterprise-revoke]", action, email);
+  const user = await prisma.user.findFirst({
+    where: { email: { equals: email, mode: "insensitive" } },
+  });
+  if (!user) {
+    return NextResponse.json({ ok: true, message: "no logistics user" });
+  }
+
+  const activate = action === "REACTIVATE";
+  await prisma.user.update({
+    where: { id: user.id },
+    data: { isActive: activate },
+  });
 
   return NextResponse.json({
     ok: true,
-    message: `${action} accepted for ${email} (wire DB disable in production)`,
+    message: activate ? "reactivated" : "revoked",
+    email: user.email,
+    isActive: activate,
   });
 }

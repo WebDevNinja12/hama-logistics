@@ -2,6 +2,7 @@ import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { cookies } from "next/headers";
 import { Role } from "@prisma/client";
+import { timingSafeEqual } from "crypto";
 import prisma from "./prisma";
 
 function getJwtSecret(): string {
@@ -82,44 +83,22 @@ export async function getSession(): Promise<SessionPayload | null> {
   return verifyToken(token);
 }
 
-export async function requireSession(roles?: Role[]): Promise<SessionPayload> {
-  const session = await getSession();
-  if (!session) throw new Error("UNAUTHORIZED");
-  if (roles && !roles.includes(session.role)) throw new Error("FORBIDDEN");
-  return session;
-}
-
-export async function getCurrentUser() {
-  const session = await getSession();
-  if (!session) return null;
-  return prisma.user.findUnique({
-    where: { id: session.sub },
-    select: {
-      id: true,
-      email: true,
-      phone: true,
-      firstName: true,
-      lastName: true,
-      role: true,
-      emailVerified: true,
-      phoneVerified: true,
-      avatarUrl: true,
-      wallet: { select: { balance: true, currency: true } },
-    },
-  });
-}
-
-export function generateOtp(length = 6): string {
-  let code = "";
-  for (let i = 0; i < length; i++) code += Math.floor(Math.random() * 10);
-  return code;
-}
-
+/** Portal service key: x-admin-service-key or Bearer. Timing-safe. Unset → false. */
 export function assertAdminServiceKey(req: Request): boolean {
   const expected = process.env.ADMIN_SERVICE_KEY?.trim();
-  if (!expected) return false;
+  if (!expected || expected.length < 8) return false;
   const header =
     req.headers.get("x-admin-service-key") ||
-    req.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
-  return Boolean(header && header === expected);
+    req.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ||
+    "";
+  const provided = header.trim();
+  if (!provided) return false;
+  try {
+    const a = Buffer.from(provided);
+    const b = Buffer.from(expected);
+    if (a.length !== b.length) return false;
+    return timingSafeEqual(a, b);
+  } catch {
+    return false;
+  }
 }
